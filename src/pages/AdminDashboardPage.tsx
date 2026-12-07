@@ -115,6 +115,63 @@ export function AdminDashboardPage() {
     [dispenseLogs],
   );
 
+  const todaySales = useMemo(() => {
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const todayItems = dispenseLogs.filter((l) => new Date(l.timestamp) >= startOfToday);
+    return {
+      count: todayItems.length,
+      revenue: todayItems.reduce((sum, l) => sum + Math.abs(l.amount ?? 0), 0),
+    };
+  }, [dispenseLogs]);
+
+  const approvedGcashTotal = useMemo(
+    () =>
+      topUps
+        .filter((t) => t.status === 'approved')
+        .reduce((sum, t) => sum + t.amount, 0),
+    [topUps],
+  );
+
+  const dailySales7d = useMemo(() => {
+    const days: { key: string; label: string; revenue: number; count: number }[] = [];
+    const base = new Date();
+    base.setHours(0, 0, 0, 0);
+    for (let offset = 6; offset >= 0; offset--) {
+      const d = new Date(base);
+      d.setDate(base.getDate() - offset);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+        d.getDate(),
+      ).padStart(2, '0')}`;
+      const label = d.toLocaleDateString('en-PH', { weekday: 'short' });
+      days.push({ key, label, revenue: 0, count: 0 });
+    }
+    const byKey = new Map(days.map((d) => [d.key, d]));
+    dispenseLogs.forEach((l) => {
+      const dt = new Date(l.timestamp);
+      const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(
+        dt.getDate(),
+      ).padStart(2, '0')}`;
+      const bucket = byKey.get(key);
+      if (bucket) {
+        bucket.revenue += Math.abs(l.amount ?? 0);
+        bucket.count += 1;
+      }
+    });
+    const maxRev = Math.max(20, ...days.map((d) => d.revenue));
+    return days.map((d) => ({
+      ...d,
+      pct: d.revenue > 0 ? Math.max(12, Math.round((d.revenue / maxRev) * 100)) : 0,
+    }));
+  }, [dispenseLogs]);
+
+  const inventoryStats = useMemo(() => {
+    const totalUnits = products.reduce((sum, p) => sum + p.stock, 0);
+    const totalCapacity = products.reduce((sum, p) => sum + p.maxStock, 0);
+    const stockValue = products.reduce((sum, p) => sum + p.stock * p.price, 0);
+    return { totalUnits, totalCapacity, stockValue };
+  }, [products]);
+
   const pendingTopUpTotal = useMemo(
     () =>
       topUps
@@ -324,6 +381,27 @@ export function AdminDashboardPage() {
       'ok',
       `RPC dispensed ${res.data.itemName} (Slot ${res.data.slot}) for ${formatPeso(res.data.price)}. New balance: ${formatPeso(res.data.balanceAfter)}.`,
     );
+  };
+
+  const handleExportSalesCsv = () => {
+    const headers = ['Date & Time', 'Slot', 'Item', 'Price (PHP)', 'Member', 'RFID UID'];
+    const rows = dispenseLogs.map((l) => [
+      l.timestamp,
+      l.slot ?? '',
+      `"${(l.itemName ?? '').replace(/"/g, '""')}"`,
+      Math.abs(l.amount ?? 0).toFixed(2),
+      `"${l.userName.replace(/"/g, '""')}"`,
+      l.rfidUid,
+    ]);
+    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sanicare_sales_report_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    notify('ok', `Exported ${dispenseLogs.length} sales records to CSV.`);
   };
 
   const handleExportLogsCsv = () => {
@@ -542,19 +620,28 @@ export function AdminDashboardPage() {
                   {telemetry.location} · Unit <strong>{telemetry.machineId}</strong>
                 </p>
               </div>
-              {pendingTopUpCount > 0 && (
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button
                   type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => {
-                    setGcashFilter('pending');
-                    setTab('gcash');
-                  }}
+                  className="btn btn-outline btn-sm"
+                  onClick={handleExportSalesCsv}
                 >
-                  <ReceiptIcon size={15} />
-                  Verify {pendingTopUpCount} Pending GCash Load{pendingTopUpCount > 1 ? 's' : ''}
+                  <DownloadIcon size={14} /> Export Sales CSV
                 </button>
-              )}
+                {pendingTopUpCount > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      setGcashFilter('pending');
+                      setTab('gcash');
+                    }}
+                  >
+                    <ReceiptIcon size={14} />
+                    Verify {pendingTopUpCount} Pending GCash
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="kpi-grid-4">
@@ -601,6 +688,49 @@ export function AdminDashboardPage() {
               <div className="panel-card">
                 <div className="panel-head">
                   <div>
+                    <h3>7-Day Sales Performance</h3>
+                    <p className="muted-sm">Daily dispense revenue &amp; approved GCash totals</p>
+                  </div>
+                </div>
+                <div className="sales-summary-strip">
+                  <div className="sales-stat-mini">
+                    <span>Today&apos;s Sales</span>
+                    <strong>{formatPeso(todaySales.revenue)}</strong>
+                    <span className="muted-xs">{todaySales.count} dispensed</span>
+                  </div>
+                  <div className="sales-stat-mini">
+                    <span>7-Day Sales</span>
+                    <strong>
+                      {formatPeso(dailySales7d.reduce((sum, d) => sum + d.revenue, 0))}
+                    </strong>
+                    <span className="muted-xs">
+                      {dailySales7d.reduce((sum, d) => sum + d.count, 0)} dispensed
+                    </span>
+                  </div>
+                  <div className="sales-stat-mini">
+                    <span>Approved GCash</span>
+                    <strong>{formatPeso(approvedGcashTotal)}</strong>
+                    <span className="muted-xs">Loaded to RFIDs</span>
+                  </div>
+                </div>
+                <div className="sales-chart-7d" aria-label="7-day daily sales chart">
+                  {dailySales7d.map((day) => (
+                    <div key={day.key} className="sales-day-col">
+                      <span className="sales-day-val">
+                        {day.revenue > 0 ? `₱${Math.round(day.revenue)}` : '—'}
+                      </span>
+                      <div className="sales-day-track">
+                        <div className="sales-day-fill" style={{ height: `${day.pct}%` }} />
+                      </div>
+                      <span className="sales-day-label">{day.label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="panel-card">
+                <div className="panel-head">
+                  <div>
                     <h3>Revenue by Vendo Slot</h3>
                     <p className="muted-sm">Slot A1 (Sanitary Pouch) vs Slot A2 (Sanitary Pad)</p>
                   </div>
@@ -620,50 +750,48 @@ export function AdminDashboardPage() {
                     </div>
                   ))}
                 </div>
-              </div>
 
-              <div className="panel-card">
-                <div className="panel-head">
-                  <div>
-                    <h3>Live Machine Telemetry</h3>
-                    <p className="muted-sm">Source: public.sanicare_machines</p>
-                  </div>
-                  <span
-                    className={`stock-status-badge ${telemetry.online ? 'in-stock' : 'out-stock'}`}
-                  >
-                    {telemetry.online ? 'Online' : 'Offline'}
-                  </span>
-                </div>
-                <div className="telemetry-grid">
-                  <div className="tele-item">
-                    <CpuIcon size={17} className="text-teal" />
+                <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--border)' }}>
+                  <div className="panel-head" style={{ marginBottom: 10 }}>
                     <div>
-                      <span>Machine ID</span>
-                      <strong className="mono-sm">{telemetry.machineId}</strong>
+                      <h3>Live Machine Telemetry</h3>
                     </div>
+                    <span
+                      className={`stock-status-badge ${telemetry.online ? 'in-stock' : 'out-stock'}`}
+                    >
+                      {telemetry.online ? 'Online' : 'Offline'}
+                    </span>
                   </div>
-                  <div className="tele-item">
-                    <ShieldCheckIcon size={17} className="text-green" />
-                    <div>
-                      <span>RFID Reader</span>
-                      <strong>{telemetry.rfidReader}</strong>
+                  <div className="telemetry-grid">
+                    <div className="tele-item">
+                      <CpuIcon size={16} />
+                      <div>
+                        <span>Unit ID</span>
+                        <strong className="mono-sm">{telemetry.machineId}</strong>
+                      </div>
                     </div>
-                  </div>
-                  <div className="tele-item">
-                    <ActivityIcon size={17} className="text-teal" />
-                    <div>
-                      <span>Climate &amp; Wi-Fi</span>
-                      <strong className="tabular">
-                        {telemetry.temperatureC}°C · {telemetry.humidityPct}% ·{' '}
-                        {telemetry.wifiSignalPct}%
-                      </strong>
+                    <div className="tele-item">
+                      <ShieldCheckIcon size={16} />
+                      <div>
+                        <span>RFID Reader</span>
+                        <strong>MFRC522 Ready</strong>
+                      </div>
                     </div>
-                  </div>
-                  <div className="tele-item">
-                    <ClockIcon size={17} className="text-muted" />
-                    <div>
-                      <span>Last Heartbeat</span>
-                      <strong>{formatRelativeTime(telemetry.lastHeartbeat)}</strong>
+                    <div className="tele-item">
+                      <ActivityIcon size={16} />
+                      <div>
+                        <span>Climate &amp; Wi-Fi</span>
+                        <strong className="tabular">
+                          {telemetry.temperatureC}°C · {telemetry.wifiSignalPct}%
+                        </strong>
+                      </div>
+                    </div>
+                    <div className="tele-item">
+                      <ClockIcon size={16} />
+                      <div>
+                        <span>Last Heartbeat</span>
+                        <strong>{formatRelativeTime(telemetry.lastHeartbeat)}</strong>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -821,6 +949,25 @@ export function AdminDashboardPage() {
               </div>
             </div>
 
+            <div className="sales-summary-strip">
+              <div className="sales-stat-mini">
+                <span>Total Units in Machine</span>
+                <strong>
+                  {inventoryStats.totalUnits} / {inventoryStats.totalCapacity}
+                </strong>
+              </div>
+              <div className="sales-stat-mini">
+                <span>Remaining Stock Value</span>
+                <strong>{formatPeso(inventoryStats.stockValue)}</strong>
+              </div>
+              <div className="sales-stat-mini">
+                <span>Low-Stock Alerts (≤ 5)</span>
+                <strong className={lowStockProducts.length > 0 ? 'text-warn' : ''}>
+                  {lowStockProducts.length} slot{lowStockProducts.length === 1 ? '' : 's'}
+                </strong>
+              </div>
+            </div>
+
             <div className="inventory-admin-grid">
               {products.map((p) => {
                 const pct = Math.round((p.stock / p.maxStock) * 100);
@@ -883,13 +1030,25 @@ export function AdminDashboardPage() {
                         type="button"
                         className="btn btn-outline btn-xs"
                         onClick={() => {
+                          void restockProduct(p.id, -1).then((r) => {
+                            if (r.ok) notify('ok', `Adjusted -1 from Slot ${p.slot}.`);
+                          });
+                        }}
+                        disabled={p.stock <= 0}
+                      >
+                        -1
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-xs"
+                        onClick={() => {
                           void restockProduct(p.id, 5).then((r) => {
                             if (r.ok) notify('ok', `Restocked +5 to Slot ${p.slot}.`);
                           });
                         }}
                         disabled={p.stock >= p.maxStock}
                       >
-                        +5 Restock
+                        +5
                       </button>
                       <button
                         type="button"
@@ -928,15 +1087,7 @@ export function AdminDashboardPage() {
                   </p>
                 </div>
               </div>
-              <form
-                onSubmit={handleAdminTestDispense}
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr auto',
-                  gap: 10,
-                  alignItems: 'end',
-                }}
-              >
+              <form onSubmit={handleAdminTestDispense} className="rpc-test-form">
                 <div className="form-group">
                   <label htmlFor="rpc-test-uid">RFID UID (Colon-Hex)</label>
                   <input

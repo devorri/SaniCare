@@ -106,8 +106,8 @@ export function Navbar({ onOpenAuth, onScrollSection }: NavbarProps) {
               <span className="nav-pill-status">
                 <CreditCardIcon size={14} />
                 <span className="tabular">{formatPeso(currentUser.credit)}</span>
-                <span className="divider-v" />
-                <span className="mono-sm">{currentUser.rfidUid}</span>
+                <span className="divider-v hide-xs" />
+                <span className="mono-sm hide-xs">{currentUser.rfidUid}</span>
               </span>
               <button
                 type="button"

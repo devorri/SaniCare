@@ -2248,6 +2248,90 @@ code {
   gap: 8px;
 }
 
+.rpc-test-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 10px;
+  align-items: end;
+}
+
+.sales-chart-7d {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+  align-items: end;
+  height: 138px;
+  padding-top: 10px;
+}
+
+.sales-day-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  height: 100%;
+  justify-content: flex-end;
+}
+
+.sales-day-val {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sales-day-track {
+  width: 100%;
+  max-width: 34px;
+  height: 82px;
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+
+.sales-day-fill {
+  width: 100%;
+  background: var(--ink);
+  transition: height 0.2s ease;
+}
+
+.sales-day-label {
+  font-size: 0.7rem;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+
+.sales-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.sales-stat-mini {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+
+.sales-stat-mini span {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.sales-stat-mini strong {
+  display: block;
+  font-size: 1.02rem;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+
 /* RESPONSIVE */
 @media (max-width: 1024px) {
   .hero-grid,
@@ -2269,25 +2353,38 @@ code {
   }
 
   .admin-sidebar {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
+    flex-direction: column;
+    align-items: stretch;
     gap: 10px;
+    padding: 12px 16px;
     border-right: none;
     border-bottom: 1px solid var(--border);
   }
 
-  .admin-nav {
-    flex-direction: row;
-    flex-wrap: wrap;
-    margin: 0;
+  .admin-sidebar-head {
+    padding: 0 0 10px;
   }
 
-  .admin-nav-btn { width: auto; }
+  .admin-nav {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin: 0;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .admin-nav-btn {
+    width: auto;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
   .admin-sidebar-footer { display: none; }
 }
 
 @media (max-width: 720px) {
+  .container { padding: 0 14px; }
   .nav-links { display: none; }
   .hide-sm { display: none; }
 
@@ -2300,15 +2397,56 @@ code {
   .footer-grid,
   .inventory-admin-grid,
   .kiosk-slots-grid,
-  .hero-trust-metrics {
+  .rpc-test-form,
+  .sales-summary-strip {
     grid-template-columns: 1fr;
+  }
+
+  .hero-trust-metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .portal-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .portal-tab {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .search-box {
+    min-width: 0;
+    width: 100%;
   }
 
   .gcash-card-body,
   .gcash-qr-box {
     flex-direction: column;
-    text-align: center;
+    text-align: left;
+    align-items: stretch;
   }
 
   .admin-main { padding: 16px 14px 40px; }
+}
+
+@media (max-width: 520px) {
+  .brand-sub { display: none; }
+  .hide-xs { display: none; }
+
+  .telemetry-grid,
+  .showcase-mini-grid,
+  .modal-receipt-meta,
+  .modal-action-row {
+    grid-template-columns: 1fr;
+  }
+
+  .navbar-inner { gap: 8px; }
+  .hero-section { padding: 32px 0; }
+  .section { padding: 34px 0; }
+  .sales-chart-7d { gap: 4px; }
+  .sales-day-val { font-size: 0.62rem; }
 }
